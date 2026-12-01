@@ -4,7 +4,11 @@ Draft a shot with [tbc/mischief-1](https://openrouter.ai/tbc/mischief-1) on Open
 
 The result is a blockout to iterate on, not a match of the clip. Depth from four frames is a guess, and the page says so.
 
-<!-- DEMO: the paid demo run adds media/relic-take.gif and a still of the scene here, with the real cost and wall time. -->
+![The draft take of the sample relic shot](media/relic-take.gif)
+
+![The scene page rebuilding that take as three layers](media/relic-scene.jpg)
+
+The sample, made in one run: the start image (`samples/relic.png`, about $0.14), one 3 s 480p take ($0.015) and the plan from `google/gemini-3.8-flash` ($0.0068), $0.16 in all. The model split the shot into three layers (mountains and sky at 65 m, the temple gate at 7.5 m, the winged lion as a box at 3.6 m) and read the move as "push in and truck right". The second picture is the scene page partway through that move: the near layers have shifted against the far ones, and the seams show where the layers were cut. That is the blockout to refine, not a finished shot. The built page is in `media/relic/` (`npx serve media/relic`).
 
 A full run is 3 takes at 3 s 480p ($0.045) plus one vision call (about a cent): under $0.06.
 
@@ -46,12 +50,13 @@ Needs Node 20.12 or newer and ffmpeg.
 git clone https://github.com/ZakKrevitt/mischief-previs-to-code && cd mischief-previs-to-code
 npm install
 cp .env.example .env                       # then paste your key from openrouter.ai/settings/keys
-npm run make-still -- samples/relic        # the sample start image, one image call, about $0.14
 npm run draft -- samples/relic.png --prompt "$(cat samples/relic.txt)" --name relic   # 3 takes, $0.045
 npm run view                               # http://localhost:4173: watch the takes, press Star
 npm run plan -- relic                      # the vision call, about a cent
 npm run build -- relic                     # writes runs/relic/scene/, free
 ```
+
+`samples/relic.png` is committed, so the draft starts from it with no image call. `npm run make-still -- samples/<name>` makes a new start image from `samples/<name>.still.txt` (about $0.14) and skips a file that exists.
 
 Then open the scene from the viewer ("Open the scene"), or serve the folder yourself with `npx serve runs/relic/scene`.
 

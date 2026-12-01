@@ -54,7 +54,7 @@ const out = await buildScene(session, { log });
 
 await mkdir("media/relic", { recursive: true });
 for (const f of ["index.html", "layout.js", "plan.json", "loop.mp4", "draft.mp4", "still.png"]) await cp(join(out, f), join("media/relic", f));
-const gif = makeGif(join(out, "draft.mp4"), "media/relic-take.gif");
+const gif = makeGif(join(out, "draft.mp4"), "media/relic-take.gif", 3 * 1024 * 1024);
 const t = totals(session);
 console.log(`\nDrafts $${t.draftsUsd}, plan $${t.planUsd}, total $${t.totalUsd}, ${((Date.now() - started) / 1000).toFixed(1)} s.`);
 console.log(`media/relic/ holds a copy of the scene (open it with npx serve media/relic), media/relic-take.gif is ${(gif.bytes / 1e6).toFixed(1)} MB.`);
