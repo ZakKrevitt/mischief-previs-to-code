@@ -1,7 +1,7 @@
 // Offline tests for the kit: fetch is a fake OpenRouter, so nothing is billed.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -276,3 +276,17 @@ test("viewer: serves the scene over http, stars a take, and refuses other hosts 
     server.close();
   }
 });
+
+test("a MISCHIEF_RUNS_DIR set in .env is used by the CLI (it is read after .env loads, not at import)", async () => {
+  fake();
+  await sessions.createSession(IMAGE, "fromenv");
+  const cwd = mkdtempSync(join(tmpdir(), "previs-env-"));
+  writeFileSync(join(cwd, ".env"), `MISCHIEF_RUNS_DIR=${process.env.MISCHIEF_RUNS_DIR}\n`);
+  const env = { ...process.env };
+  delete env.MISCHIEF_RUNS_DIR;
+  const tsx = join(process.cwd(), "node_modules", ".bin", "tsx");
+  const out = spawnSync(tsx, [join(process.cwd(), "src/app/cli.ts"), "sessions"], { cwd, env, encoding: "utf8" });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /fromenv/);
+});
+

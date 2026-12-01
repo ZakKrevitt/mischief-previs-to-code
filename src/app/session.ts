@@ -66,8 +66,9 @@ export interface Session {
   pastPlans?: PlanRecord[];
 }
 
-export const RUNS_DIR = process.env.MISCHIEF_RUNS_DIR ?? "runs";
-export const sessionDir = (name: string) => join(RUNS_DIR, name);
+/** Read on each call, not at import, so a MISCHIEF_RUNS_DIR in .env (loaded by the CLI after its imports) counts. */
+export const runsDir = () => process.env.MISCHIEF_RUNS_DIR ?? "runs";
+export const sessionDir = (name: string) => join(runsDir(), name);
 
 export function assertSessionName(name: string): void {
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) throw new Error(`Session names are lowercase letters, digits and dashes: got "${name}".`);
@@ -110,10 +111,11 @@ export async function saveSession(session: Session): Promise<void> {
 }
 
 export async function listSessions(): Promise<Session[]> {
-  if (!existsSync(RUNS_DIR)) return [];
-  const names = (await readdir(RUNS_DIR, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
+  const dir = runsDir();
+  if (!existsSync(dir)) return [];
+  const names = (await readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
   const sessions: Session[] = [];
-  for (const name of names) if (existsSync(join(RUNS_DIR, name, "session.json"))) sessions.push(await loadSession(name));
+  for (const name of names) if (existsSync(join(dir, name, "session.json"))) sessions.push(await loadSession(name));
   return sessions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 

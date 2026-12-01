@@ -14,7 +14,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RUNS_DIR, listSessions, loadSession, saveSession, star, totals, type Session } from "./session.ts";
+import { runsDir, listSessions, loadSession, saveSession, star, totals, type Session } from "./session.ts";
 
 const HTML = fileURLToPath(new URL("./viewer.html", import.meta.url));
 const TYPES: Record<string, string> = {
@@ -25,11 +25,11 @@ const TYPES: Record<string, string> = {
 const withTotals = (s: Session) => ({
   ...s,
   totals: totals(s),
-  hasScene: existsSync(join(RUNS_DIR, s.name, "scene", "index.html")),
+  hasScene: existsSync(join(runsDir(), s.name, "scene", "index.html")),
 });
 
-export function handler(runsDir = RUNS_DIR) {
-  const root = resolve(runsDir);
+export function handler(dir = runsDir()) {
+  const root = resolve(dir);
   return async (req: IncomingMessage, res: ServerResponse) => {
     try {
       // Only this machine's browser, through localhost, may talk to the viewer. This blocks
@@ -129,9 +129,10 @@ const send = (res: ServerResponse, status: number, body: string | Buffer, type: 
 const json = (res: ServerResponse, status: number, body: unknown) => send(res, status, JSON.stringify(body), "application/json");
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (existsSync(".env")) process.loadEnvFile(".env");
   const port = Number(process.env.PORT ?? 4173);
   // Bound to localhost only: the page can change your sessions.
   createServer(handler()).listen(port, "127.0.0.1", () => {
-    console.log(`Viewer on http://localhost:${port}  (reading ${join(RUNS_DIR, "")})`);
+    console.log(`Viewer on http://localhost:${port}  (reading ${join(runsDir(), "")})`);
   });
 }
