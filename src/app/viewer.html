@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Previs takes</title>
+<style>
+  :root {
+    --bg: #121416;
+    --fg: #ece9e2;
+    --muted: #a7a298;
+    --line: #2d3136;
+    --accent: #8fc3a8;
+    --bad: #ff8a73;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  p { text-wrap: pretty; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 400 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  ::selection { background: var(--accent); color: var(--bg); }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { margin: 0 0 4px; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; }
+  .lede { color: var(--muted); margin: 0 0 32px; max-width: 70ch; }
+  section { padding: 24px 0; border-top: 1px solid var(--line); }
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; margin-bottom: 4px; }
+  h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+  .meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .prompt { margin: 0 0 16px; color: var(--muted); max-width: 80ch; }
+  .next { margin: 0 0 16px; }
+  .takes { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  figure { margin: 0; }
+  video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; display: block; outline: 2px solid transparent; outline-offset: 2px; }
+  figure.starred video { outline-color: var(--accent); }
+  figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 8px; font-variant-numeric: tabular-nums; }
+  .failed { color: var(--bad); }
+  button, a.button {
+    font: inherit;
+    font-weight: 500;
+    color: var(--fg);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px 12px;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  button:hover, a.button:hover { border-color: var(--muted); }
+  button[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); cursor: default; }
+  a.button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.875em; }
+  .empty { color: var(--muted); }
+  .error { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Previs takes</h1>
+  <p class="lede">Watch the drafts, star the one whose motion you want rebuilt, then run the plan and build steps. This page never calls OpenRouter.</p>
+  <div id="list"></div>
+  <p class="error" id="error" role="alert"></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const money = (n) => (n === null || n === undefined ? "cost unknown" : "$" + n.toFixed(3));
+  const el = (tag, props = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...kids);
+    return e;
+  };
+
+  function next(s) {
+    if (s.hasScene) {
+      const a = el("a", { className: "button primary", href: "/files/" + s.name + "/scene/" }, "Open the scene");
+      return el("p", { className: "next" }, a);
+    }
+    if (s.plan && s.plan.state === "completed") return el("p", { className: "next" }, "Next: ", el("code", {}, "npm run build -- " + s.name));
+    if (s.starred !== null) return el("p", { className: "next" }, "Next: ", el("code", {}, "npm run plan -- " + s.name));
+    return el("p", { className: "next" }, "Star the take you want rebuilt.");
+  }
+
+  async function star(name, take) {
+    $("error").textContent = "";
+    const res = await fetch("/api/sessions/" + name + "/star", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ take }) });
+    if (!res.ok) $("error").textContent = (await res.json()).error;
+    await load();
+  }
+
+  async function load() {
+    const sessions = await (await fetch("/api/sessions")).json();
+    const list = $("list");
+    if (!sessions.length) {
+      list.replaceChildren(el("p", { className: "empty" }, "No sessions yet. Run ", el("code", {}, 'npm run draft -- samples/relic.png --prompt "..."'), "."));
+      return;
+    }
+    list.replaceChildren(...sessions.map((s) => {
+      const t = s.totals;
+      const takes = s.takes.map((take) => {
+        const fig = el("figure", { className: s.starred === take.n ? "starred" : "" });
+        if (take.state === "completed") {
+          fig.append(el("video", { src: "/files/" + s.name + "/" + take.file, muted: true, loop: true, autoplay: true, playsInline: true }));
+        } else {
+          fig.append(el("p", { className: take.state === "failed" ? "failed" : "" }, take.state === "failed" ? "Failed: " + take.error : "Still running. npm run draft -- --session " + s.name + " --resume"));
+        }
+        const btn = el("button", { type: "button" }, s.starred === take.n ? "Starred" : "Star");
+        btn.setAttribute("aria-pressed", String(s.starred === take.n));
+        btn.setAttribute("aria-label", "Star take " + take.n);
+        btn.disabled = take.state !== "completed";
+        btn.addEventListener("click", () => s.starred !== take.n && star(s.name, take.n));
+        fig.append(el("figcaption", {}, el("span", {}, "Take " + take.n + ", " + money(take.costUsd ?? take.estimatedCostUsd)), btn));
+        return fig;
+      });
+      const prompt = s.takes[0] ? s.takes[0].prompt : "";
+      return el("section", {},
+        el("div", { className: "head" }, el("h2", {}, s.name), el("span", { className: "meta" }, "Drafts " + money(t.draftsUsd) + ", plan " + money(t.planUsd) + ", total " + money(t.totalUsd))),
+        el("p", { className: "prompt" }, prompt),
+        next(s),
+        el("div", { className: "takes" }, ...takes));
+    }));
+  }
+  load().catch((err) => { $("error").textContent = "Could not load the sessions: " + err.message; });
+</script>
+</body>
+</html>
