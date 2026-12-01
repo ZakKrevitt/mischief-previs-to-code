@@ -1,0 +1,28 @@
+{
+  "name": "mischief-previs-to-code",
+  "version": "0.1.0",
+  "description": "Draft a shot in tbc/mischief-1, star a take, and have a vision model rebuild it as a Three.js blockout with the loop as a moving texture",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "draft": "tsx src/app/cli.ts draft",
+    "star": "tsx src/app/cli.ts star",
+    "plan": "tsx src/app/cli.ts plan",
+    "build": "tsx src/app/cli.ts build",
+    "sessions": "tsx src/app/cli.ts sessions",
+    "view": "tsx src/app/viewer.ts",
+    "make-still": "tsx scripts/make-still.ts",
+    "test-run": "tsx scripts/test-run.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check-keys": "bash scripts/check-keys.sh",
+    "prepare": "git config core.hooksPath .githooks || true"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
