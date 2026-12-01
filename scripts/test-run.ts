@@ -11,7 +11,8 @@
  */
 
 import { existsSync } from "node:fs";
-import { cp, mkdir, readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildScene, draftTakes, makePlan, resumeTakes } from "../src/app/commands.ts";
@@ -53,7 +54,11 @@ if (session.plan?.state !== "completed") await makePlan(session, { log });
 const out = await buildScene(session, { log });
 
 await mkdir("media/relic", { recursive: true });
-for (const f of ["index.html", "layout.js", "plan.json", "loop.mp4", "draft.mp4", "still.png"]) await cp(join(out, f), join("media/relic", f));
+for (const f of ["index.html", "layout.js", "loop.mp4", "draft.mp4"]) await cp(join(out, f), join("media/relic", f));
+// The committed copy keeps the still as a small JPEG (samples/relic.png is the full-size original).
+execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", join(out, "still.png"), "-q:v", "3", "media/relic/still.jpg"]);
+const plan = JSON.parse(await readFile(join(out, "plan.json"), "utf8"));
+await writeFile("media/relic/plan.json", JSON.stringify({ ...plan, still: "still.jpg" }, null, 2) + "\n");
 const gif = makeGif(join(out, "draft.mp4"), "media/relic-take.gif", 3 * 1024 * 1024);
 const t = totals(session);
 console.log(`\nDrafts $${t.draftsUsd}, plan $${t.planUsd}, total $${t.totalUsd}, ${((Date.now() - started) / 1000).toFixed(1)} s.`);

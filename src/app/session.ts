@@ -84,7 +84,7 @@ export function nameFromImage(image: string): string {
 export async function createSession(image: string, name = nameFromImage(image)): Promise<Session> {
   assertSessionName(name);
   const dir = sessionDir(name);
-  if (existsSync(join(dir, "session.json"))) throw new Error(`Session ${name} already exists. Use --session ${name} to add takes to it.`);
+  if (existsSync(join(dir, "session.json"))) throw new Error(`Session ${name} already exists. Use --session ${name} --resume to finish takes an interrupted run left behind, or --session ${name} --prompt "..." to add takes.`);
   await mkdir(dir, { recursive: true });
   const copy = `start${extname(image).toLowerCase()}`;
   await copyFile(image, join(dir, copy));

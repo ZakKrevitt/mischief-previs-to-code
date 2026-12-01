@@ -3,7 +3,7 @@
   "prompt": "Slow steady push in toward the temple arch, the camera drifts slightly right past the stone beast; thin mist moves between the layers, ivy leaves stir, the light stays soft and even.",
   "take": 1,
   "model": "google/gemini-3.8-flash",
-  "still": "still.png",
+  "still": "still.jpg",
   "loop": "loop.mp4",
   "draft": "draft.mp4",
   "loopSeconds": 6,
