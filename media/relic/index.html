@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Previs blockout</title>
+<style>
+  :root {
+    --bg: #121416;
+    --panel: #1a1d20;
+    --fg: #ece9e2;
+    --muted: #a7a298;
+    --line: #2d3136;
+    --accent: #8fc3a8;
+    --bad: #ff8a73;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font: 400 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    grid-template-rows: auto 1fr;
+    min-height: 100vh;
+  }
+  ::selection { background: var(--accent); color: var(--bg); }
+  header {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 24px;
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  h1 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+  .meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .warn { flex-basis: 100%; margin: 0; color: var(--muted); max-width: 75ch; }
+  .stage { position: relative; display: grid; place-items: center; padding: 20px; min-width: 0; }
+  canvas { display: block; max-width: 100%; border-radius: 4px; background: #000; }
+  .draft {
+    position: absolute;
+    right: 32px;
+    bottom: 32px;
+    width: min(32%, 320px);
+    border-radius: 4px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .error { color: var(--bad); max-width: 60ch; padding: 24px; }
+  aside {
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    padding: 16px 20px 24px;
+    overflow-y: auto;
+  }
+  h2 { font-size: 0.875rem; font-weight: 600; margin: 20px 0 8px; }
+  h2:first-child { margin-top: 0; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit;
+    font-weight: 500;
+    color: var(--fg);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .layer { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .layer:last-child { border-bottom: 0; }
+  .layer-head { display: flex; justify-content: space-between; gap: 8px; }
+  .layer-name { font-weight: 500; }
+  .layer-role { color: var(--muted); }
+  label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; color: var(--muted); margin-top: 6px; }
+  label input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  output { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .notes { color: var(--muted); margin: 0; }
+  .saved { color: var(--accent); min-height: 1.5em; margin: 8px 0 0; }
+  @media (max-width: 860px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto auto auto; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    .stage { padding: 0; }
+    canvas { border-radius: 0; }
+    .draft { right: 12px; bottom: 12px; width: 40%; }
+  }
+</style>
+<script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<header>
+  <h1 id="title">Previs blockout</h1>
+  <span class="meta" id="meta"></span>
+  <p class="warn">A blockout rebuilt from four frames of the draft, not a match of the clip. Depths are the vision model's guess: nudge them with the depth sliders, then save the plan.</p>
+</header>
+<div class="stage" id="stage">
+  <canvas id="view" aria-label="3D blockout of the shot"></canvas>
+  <video class="draft" id="draft" muted loop playsinline hidden aria-label="The draft clip, for comparison"></video>
+</div>
+<aside>
+  <h2>Playback</h2>
+  <div class="buttons">
+    <button id="play" type="button">Pause camera</button>
+    <button id="compare" type="button" aria-pressed="false">Show the draft</button>
+    <button id="reset" type="button">Reset to the plan</button>
+  </div>
+  <h2>Camera</h2>
+  <label>Field of view <output id="fov-out"></output><input id="fov" type="range" min="15" max="90" step="1"></label>
+  <p class="notes" id="move"></p>
+  <h2>Layers</h2>
+  <div id="layers"></div>
+  <h2>Plan</h2>
+  <div class="buttons"><button class="primary" id="save" type="button">Save plan.json</button></div>
+  <p class="saved" id="saved" role="status" aria-live="polite"></p>
+  <p class="notes" id="notes"></p>
+</aside>
+<script type="module">
+  import * as THREE from "three";
+  import { layerTransform, textureWindow, sampleCamera } from "./layout.js";
+
+  const $ = (id) => document.getElementById(id);
+  const fail = (message) => {
+    const p = document.createElement("p");
+    p.className = "error";
+    p.textContent = message;
+    $("stage").replaceChildren(p);
+  };
+
+  if (location.protocol === "file:") {
+    fail("Open this page over http, not as a file: browsers treat the videos as cross-origin on file:// pages and WebGL refuses them as textures. From the kit folder run npm run view and press Open the scene, or run npx serve in this folder.");
+    throw new Error("file://");
+  }
+
+  const data = await (await fetch("plan.json", { cache: "no-store" })).json();
+  const original = structuredClone(data.plan);
+  let plan = structuredClone(data.plan);
+  const money = (n) => (n === null || n === undefined ? "cost unknown" : "$" + n.toFixed(3));
+  $("title").textContent = data.session + ", take " + data.take;
+  $("meta").textContent = "Drafts " + money(data.costs.draftsUsd) + ", plan " + money(data.costs.planUsd) + ", total " + money(data.costs.totalUsd);
+  $("notes").textContent = plan.notes ? "Model's notes: " + plan.notes : "";
+
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: $("view"), antialias: true });
+  } catch {
+    fail("This browser could not start WebGL, so the blockout cannot be drawn.");
+    throw new Error("no WebGL");
+  }
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x000000);
+  const camera = new THREE.PerspectiveCamera(plan.camera.fov, data.aspect, 0.05, 5000);
+
+  const video = document.createElement("video");
+  Object.assign(video, { src: data.loop, muted: true, loop: true, playsInline: true, crossOrigin: "anonymous" });
+  video.setAttribute("muted", "");
+  video.play().catch(() => {});
+  const stillImage = new THREE.TextureLoader().load(data.still);
+
+  function textureFor(layer) {
+    const tex = layer.texture === "still" ? stillImage.clone() : new THREE.VideoTexture(video);
+    if (layer.texture === "still") tex.needsUpdate = true;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const win = textureWindow(layer.rect);
+    tex.repeat.set(win.repeat[0], win.repeat[1]);
+    tex.offset.set(win.offset[0], win.offset[1]);
+    return tex;
+  }
+
+  const meshes = [];
+  function build() {
+    for (const m of meshes.splice(0)) {
+      scene.remove(m);
+      m.geometry.dispose();
+    }
+    camera.fov = plan.camera.fov;
+    camera.updateProjectionMatrix();
+    for (const layer of plan.layers) {
+      const t = layerTransform(layer.rect, layer.depth, plan.camera.fov, data.aspect);
+      const face = new THREE.MeshBasicMaterial({ map: textureFor(layer) });
+      let mesh;
+      if (layer.shape === "box") {
+        const d = Math.min(t.width, t.height) * 0.4;
+        const side = new THREE.MeshBasicMaterial({ color: 0x24282c });
+        // Box faces: +x, -x, +y, -y, +z (toward the camera), -z.
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(t.width, t.height, d), [side, side, side, side, face, side]);
+        mesh.position.set(t.x, t.y, t.z - d / 2);
+      } else {
+        mesh = new THREE.Mesh(new THREE.PlaneGeometry(t.width, t.height), face);
+        mesh.position.set(t.x, t.y, t.z);
+      }
+      scene.add(mesh);
+      meshes.push(mesh);
+    }
+  }
+
+  function controls() {
+    $("fov").value = plan.camera.fov;
+    $("fov-out").textContent = plan.camera.fov + "°";
+    $("move").textContent = plan.camera.move ? "Planned move: " + plan.camera.move : "";
+    const list = $("layers");
+    list.replaceChildren();
+    const far = Math.max(...original.layers.map((l) => l.depth));
+    plan.layers.forEach((layer, i) => {
+      const row = document.createElement("div");
+      row.className = "layer";
+      const head = document.createElement("div");
+      head.className = "layer-head";
+      const name = document.createElement("span");
+      name.className = "layer-name";
+      name.textContent = layer.name;
+      const role = document.createElement("span");
+      role.className = "layer-role";
+      role.textContent = layer.role + ", " + layer.texture + (layer.shape === "box" ? ", box" : "");
+      head.append(name, role);
+      const label = document.createElement("label");
+      label.textContent = "Depth";
+      const out = document.createElement("output");
+      out.textContent = layer.depth.toFixed(1) + " m";
+      const input = document.createElement("input");
+      Object.assign(input, { type: "range", min: "0.5", max: String(Math.max(10, far * 2)), step: "0.1", value: String(layer.depth) });
+      input.setAttribute("aria-label", "Depth of " + layer.name);
+      input.addEventListener("input", () => {
+        plan.layers[i].depth = Number(input.value);
+        out.textContent = Number(input.value).toFixed(1) + " m";
+        build();
+      });
+      label.append(out, input);
+      row.append(head, label);
+      list.append(row);
+    });
+  }
+
+  $("fov").addEventListener("input", (e) => {
+    plan.camera.fov = Number(e.target.value);
+    $("fov-out").textContent = plan.camera.fov + "°";
+    build();
+  });
+
+  let playing = true;
+  let clock = 0;
+  let last = performance.now();
+  $("play").addEventListener("click", () => {
+    playing = !playing;
+    $("play").textContent = playing ? "Pause camera" : "Play camera";
+    if (playing) video.play().catch(() => {});
+    else video.pause();
+  });
+  $("compare").addEventListener("click", () => {
+    const draft = $("draft");
+    const show = draft.hidden;
+    draft.hidden = !show;
+    $("compare").setAttribute("aria-pressed", String(show));
+    $("compare").textContent = show ? "Hide the draft" : "Show the draft";
+    if (show) {
+      draft.src = data.draft;
+      draft.play().catch(() => {});
+    } else draft.pause();
+  });
+  $("reset").addEventListener("click", () => {
+    plan = structuredClone(original);
+    controls();
+    build();
+    $("saved").textContent = "";
+  });
+  $("save").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify({ ...data, edited: true, plan }, null, 2) + "\n"], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "plan.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    $("saved").textContent = "Saved. Put it in runs/" + data.session + "/scene/ and npm run build keeps it.";
+  });
+
+  function fit() {
+    const stage = $("stage");
+    const pad = parseFloat(getComputedStyle(stage).paddingLeft) * 2;
+    const maxW = stage.clientWidth - pad;
+    const maxH = Math.max(200, window.innerHeight - stage.getBoundingClientRect().top - pad);
+    const w = Math.floor(Math.min(maxW, maxH * data.aspect));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(w, Math.round(w / data.aspect));
+  }
+  window.addEventListener("resize", fit);
+
+  // The loop plays forward then back (ping-pong), so the camera does too and the shot never jumps.
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduceMotion) $("play").click();
+  function frame(now) {
+    if (playing) clock += (now - last) / 1000;
+    last = now;
+    const phase = (clock % data.loopSeconds) / data.loopSeconds;
+    const t = data.loopMode === "crossfade" ? phase : phase < 0.5 ? phase * 2 : 2 - phase * 2;
+    const cam = sampleCamera(plan.camera.path, t);
+    camera.position.set(cam.position[0], cam.position[1], cam.position[2]);
+    camera.lookAt(cam.lookAt[0], cam.lookAt[1], cam.lookAt[2]);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  controls();
+  build();
+  fit();
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>
