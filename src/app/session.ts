@@ -14,7 +14,7 @@
 
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
-import { basename, extname, join } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import type { ScenePlan } from "./plan.ts";
 
 export type TakeState = "submitted" | "completed" | "failed";
@@ -102,12 +102,19 @@ export async function loadSession(name: string): Promise<Session> {
 }
 
 let saves = 0;
+const writing = new Map<string, Promise<void>>();
 /** Writes through a temp file so a crash never leaves half a session.json. */
 export async function saveSession(session: Session): Promise<void> {
-  const file = join(sessionDir(session.name), "session.json");
+  const file = resolve(sessionDir(session.name), "session.json");
   const tmp = `${file}.${process.pid}-${++saves}.tmp`;
-  await writeFile(tmp, JSON.stringify(session, null, 2) + "\n");
-  await rename(tmp, file);
+  const snapshot = JSON.stringify(session, null, 2) + "\n";
+  const pending = (writing.get(file) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    await writeFile(tmp, snapshot);
+    await rename(tmp, file);
+  });
+  writing.set(file, pending);
+  try { await pending; }
+  finally { if (writing.get(file) === pending) writing.delete(file); }
 }
 
 export async function listSessions(): Promise<Session[]> {
