@@ -2,7 +2,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -290,3 +290,25 @@ test("a MISCHIEF_RUNS_DIR set in .env is used by the CLI (it is read after .env 
   assert.match(out.stdout, /fromenv/);
 });
 
+
+
+test("test-run preserves an in-flight take when polling cannot answer", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "previs-resume-cli-"));
+  mkdirSync(join(cwd, "samples"));
+  writeFileSync(join(cwd, "samples/relic.png"), "frame");
+  writeFileSync(join(cwd, "samples/relic.txt"), "push in");
+  const runs = join(cwd, "runs");
+  mkdirSync(join(runs, "relic"), { recursive: true });
+  const session = { name: "relic", image: "frame.png", createdAt: "now", starred: null, plan: null, takes: [{ n: 1, state: "submitted", prompt: "push in", model: "tbc/mischief-1", duration: 3, resolution: "480p", jobId: "already-paid", pollingUrl: "/api/v1/videos/already-paid", estimatedCostUsd: 0.015, at: "now" }] };
+  writeFileSync(join(runs, "relic/session.json"), JSON.stringify(session));
+  const mock = join(cwd, "mock.mjs");
+  writeFileSync(mock, 'import { appendFileSync } from "node:fs"; globalThis.fetch = async (url, init = {}) => { appendFileSync("requests.txt", `${init.method ?? "GET"} ${url}\\n`); return Response.json({ error: "temporarily unavailable" }, { status: 403 }); };');
+  const out = spawnSync(process.execPath, ["--import", import.meta.resolve("tsx"), "--import", mock, join(process.cwd(), "scripts/test-run.ts")], { cwd, env: { ...process.env, MISCHIEF_RUNS_DIR: runs, OPENROUTER_API_KEY: "test" }, encoding: "utf8", timeout: 10_000 });
+  assert.equal(out.status, 1, out.stderr);
+  assert.match(out.stdout, /No take finished/);
+  assert.doesNotMatch(readFileSync(join(cwd, "requests.txt"), "utf8"), /POST/);
+  const kept = JSON.parse(readFileSync(join(runs, "relic/session.json"), "utf8"));
+  assert.equal(kept.takes.length, 1);
+  assert.equal(kept.takes[0].jobId, "already-paid");
+  assert.equal(kept.takes[0].state, "submitted");
+});

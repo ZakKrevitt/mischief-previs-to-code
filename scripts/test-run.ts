@@ -34,7 +34,7 @@ const started = Date.now();
 // Rerunning picks the session up where it stopped, so nothing is paid for twice.
 const session = existsSync(join(sessionDir("relic"), "session.json")) ? await loadSession("relic") : await createSession("samples/relic.png", "relic");
 await resumeTakes(session, log);
-if (!session.takes.some((t) => t.state === "completed")) {
+if (!session.takes.some((t) => t.state === "completed" || t.state === "submitted")) {
   await draftTakes(session, { prompt, takes: Number(values.takes), duration: 3, resolution: "480p", log });
 }
 const done = session.takes.filter((t) => t.state === "completed");
